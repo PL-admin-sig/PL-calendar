@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prosperity Lakes Club — Events Calendar</title>
+  <style>
+    *, *::before, *::after {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #0f0f0f;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    header {
+      width: 100%;
+      padding: 22px 24px 20px;
+      text-align: center;
+      border-bottom: 1px solid #222;
+    }
+
+    .club-name {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: 0.7rem;
+      letter-spacing: 0.35em;
+      text-transform: uppercase;
+      color: #c9a85c;
+      font-weight: normal;
+    }
+
+    .subtitle {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: 0.6rem;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: #444;
+      margin-top: 5px;
+    }
+
+    #canvas-container {
+      width: 100%;
+      max-width: 1440px;
+      padding: 28px 16px 52px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex: 1;
+    }
+
+    canvas {
+      display: block;
+      border-radius: 2px;
+      box-shadow: 0 12px 48px rgba(0, 0, 0, 0.65);
+      opacity: 0;
+      transition: opacity 0.5s ease;
+    }
+
+    canvas.visible {
+      opacity: 1;
+    }
+
+    #status {
+      font-family: Georgia, serif;
+      font-size: 0.7rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #3a3a3a;
+      padding: 80px 0;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <p class="club-name">Prosperity Lakes Club</p>
+    <p class="subtitle">Events Calendar</p>
+  </header>
+
+  <div id="canvas-container">
+    <p id="status">Loading…</p>
+    <canvas id="pdf-canvas"></canvas>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    const canvas  = document.getElementById('pdf-canvas');
+    const ctx     = canvas.getContext('2d');
+    const status  = document.getElementById('status');
+    const wrap    = document.getElementById('canvas-container');
+
+    let activePage = null;
+
+    async function renderPage(page) {
+      const sidePad    = 32;
+      const available  = wrap.clientWidth - sidePad;
+      const dpr        = window.devicePixelRatio || 1;
+
+      const base     = page.getViewport({ scale: 1 });
+      const scale    = (available / base.width) * dpr;
+      const viewport = page.getViewport({ scale });
+
+      canvas.width        = viewport.width;
+      canvas.height       = viewport.height;
+      canvas.style.width  = available + 'px';
+      canvas.style.height = Math.round(viewport.height / dpr) + 'px';
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({ canvasContext: ctx, viewport }).promise;
+
+      status.style.display = 'none';
+      canvas.classList.add('visible');
+    }
+
+    async function load() {
+      try {
+        // Cache-bust so browsers always fetch the latest PDF on reload
+        const url = 'calendar.pdf?v=' + Date.now();
+        const pdf  = await pdfjsLib.getDocument(url).promise;
+        const page = await pdf.getPage(1);
+        activePage = page;
+        await renderPage(page);
+      } catch (err) {
+        status.textContent = 'Calendar unavailable — please check back soon.';
+        console.error(err);
+      }
+    }
+
+    load();
+
+    let debounce;
+    window.addEventListener('resize', () => {
+      clearTimeout(debounce);
+      debounce = setTimeout(() => {
+        if (activePage) renderPage(activePage);
+      }, 150);
+    });
+  </script>
+
+</body>
+</html>
